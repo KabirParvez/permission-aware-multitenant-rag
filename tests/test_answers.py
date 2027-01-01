@@ -143,10 +143,14 @@ class AnswerApiTests(unittest.IsolatedAsyncioTestCase):
             p = patch(target, return_value=value)
             p.start()
             self.addCleanup(p.stop)
+        p = patch("app.main.prepare_answer_candidates", side_effect=lambda query, vec, matches, tenant:
+                  [(query, build_evidence(query, matches, tenant))])
+        self.reranker = p.start()
+        self.addCleanup(p.stop)
         p = patch("app.main.select_evidence")
         self.generator = p.start()
         self.addCleanup(p.stop)
-        self.generator.side_effect = lambda query, evidence: [evidence[0]]
+        self.generator.side_effect = lambda query, evidence, **kwargs: [evidence[0]]
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
 
@@ -193,7 +197,7 @@ class AnswerApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.search_calls, 0)
 
     async def test_model_can_abstain(self):
-        self.generator.side_effect = lambda *_: []
+        self.generator.side_effect = lambda *_, **kwargs: []
         res = await self.answer()
         self.assertEqual(res.json()["reason"], "model_found_no_answer")
         self.assertEqual(res.json()["citations"], [])
@@ -225,3 +229,29 @@ class AnswerApiTests(unittest.IsolatedAsyncioTestCase):
         self.rows = [match(tenant_id=OTHER)]
         self.assertEqual((await self.answer()).status_code, 503)
         self.generator.assert_not_called()
+
+
+    async def test_low_sentence_similarity_abstains_before_model(self):
+        self.reranker.side_effect = None
+        self.reranker.return_value = []
+        result = await self.answer()
+        self.assertEqual(result.json()["reason"], "insufficient_sentence_support")
+        self.generator.assert_not_called()
+        self.assertEqual(self.search_calls, 1)
+
+    async def test_multi_part_requires_all_parts(self):
+        spans = build_evidence(QUERY, [match()], UUID(TENANT))
+        self.reranker.side_effect = None
+        self.reranker.return_value = [("When is breakfast?", [spans[0]]), ("Where is parking?", [spans[1]])]
+        self.generator.side_effect = [[spans[0]], []]
+        result = await self.answer()
+        self.assertEqual(result.json()["status"], "abstained")
+        self.assertEqual(result.json()["citations"], [])
+
+    async def test_one_passage_per_part_enforced(self):
+        spans = build_evidence(QUERY, [match()], UUID(TENANT))
+        self.generator.side_effect = None
+        self.generator.return_value = spans
+        result = await self.answer()
+        self.assertEqual(result.json()["reason"], "unverifiable_model_output")
+        self.assertEqual(result.json()["citations"], [])

@@ -1,7 +1,7 @@
 name: RAG benchmark
 on:
   push:
-    branches: [main]
+    branches: [main, stage-6-1-calibration]
     paths:
       - "app/**"
       - "evaluation/**"
@@ -15,6 +15,12 @@ permissions:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [legacy, fresh]
+    env:
+      RAG_EVAL_DATASET: ${{ matrix.dataset }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +43,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rag-evaluation-report
+          name: rag-evaluation-report-${{ matrix.dataset }}
           path: evaluation-results/
           if-no-files-found: warn
           retention-days: 30

@@ -202,10 +202,28 @@ not a production benchmark. A separate GitHub Actions workflow preserves
 JSON summary, per-case outcomes, security checks and the exact dataset.
 
 ```bash
-python scripts/evaluate_rag.py  # isolated Supabase and both prepared local models
+RAG_EVAL_DATASET=legacy python scripts/evaluate_rag.py  # original exposed regression corpus
+RAG_EVAL_DATASET=fresh python scripts/evaluate_rag.py   # fresh held-out workspace corpus
 ```
 
 See [Stage 6 evaluation protocol](docs/stage-6.md) for metric definitions and limitations.
+
+### Answer-quality optimisation (Stage 6.1)
+
+The initial benchmark measured only 32.33% strict overall answer accuracy and
+no correct abstentions despite excellent retrieval and exact citations. A
+development-only calibration selected a sentence-level cosine floor of 0.80.
+The API now reranks authorized sentences with the existing BGE model and asks
+the local Qwen model for at most one exact excerpt per explicitly separated
+question part; any unsupported part causes abstention. The floor is server-owned
+and is not the caller's chunk retrieval threshold. No additional model is needed.
+
+On the 80 synthetic development instances, the selected threshold rejected
+all 48 unsupported questions but accepted only 16 of 32 correct top spans.
+This is a deliberate conservative trade-off, **not** end-to-end answer accuracy.
+The fresh test set contains 264 questions across 100 separately authored
+fictional workspace documents. Its hash was frozen before calibration results.
+See [Stage 6.1 design and calibration](docs/stage-6.1.md) and the [full development grid](evaluation/reports/calibration-v1.json).
 
 ## Roadmap
 
@@ -214,7 +232,8 @@ See [Stage 6 evaluation protocol](docs/stage-6.md) for metric definitions and li
 - Stage 3: Chunking, local 384-dimensional embedding model and durable ingestion (passed).
 - Stage 4: Authenticated semantic retrieval, permission filtering and ranking (passed).
 - Stage 5: Local evidence-bound LLM answers, citations and abstention (passed).
-- Stage 6: Retrieval and isolation evaluation, including attack/error cases (implemented; benchmark verification).
+- Stage 6: Retrieval and isolation evaluation, including attack/error cases (benchmark completed; answer-quality gap identified).
+- Stage 6.1: Sentence reranking and conservative abstention (development branch; awaiting end-to-end evaluation).
 - Stage 7: Reproducible demo, benchmarks and portfolio documentation.
 - Future: Independently reviewed MotleyFlow integration; no coupling or database sharing now.
 

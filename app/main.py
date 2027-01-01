@@ -9,18 +9,19 @@ from starlette.concurrency import run_in_threadpool
 
 from app.auth import bearer_token, get_authorizer
 from app.answers import (AnswerRequest, GeneratorUnavailable, InvalidSelection, abstained,
-                         build_evidence, render_answer, select_evidence, still_authorized)
+                         render_answer, select_evidence, still_authorized)
 from app.chunking import ChunkingError
 from app.embeddings import EmbeddingError, MODEL_ID, QueryValidationError, prepare_chunks, prepare_query
 from app.extraction import ExtractionError, MAX_UPLOAD_BYTES, validate_filename
 from app.ingestion import extract_isolated
 from app.persistence import persist_document
 from app.retrieval import AccessRequest, SearchRequest, search_chunks, set_document_access
+from app.reranking import prepare_answer_candidates
 
 app = FastAPI(
     title="Permission-Aware Multi-Tenant RAG",
     description="Authenticated document ingestion, permission-aware search, and evidence-bound local LLM answers.",
-    version="0.5.0",
+    version="0.6.1",
 )
 
 # Bound CPU/memory consumption per server process. These are not global quotas.
@@ -204,23 +205,38 @@ async def answer(tenant_id: UUID, request: Request, response: Response) -> dict:
     matches = await search_chunks(authorizer, token, tenant_id, params, vector)
     response.headers["Cache-Control"] = "no-store"
     base = {"tenant_id": str(tenant_id), "embedding_model": MODEL_ID}
+    evidence = []
     try:
-        evidence = build_evidence(params.query, matches, tenant_id)
-        if not evidence:
-            return {**base, **abstained("no_eligible_evidence", len(matches), 0)}
+        if not matches:
+            return {**base, **abstained("no_eligible_evidence", 0, 0)}
+        await _acquire(embedding_slots)
+        try:
+            groups = await run_in_threadpool(prepare_answer_candidates, params.query, vector, matches, tenant_id)
+        finally:
+            embedding_slots.release()
+        if not groups:
+            return {**base, **abstained("insufficient_sentence_support", len(matches), 0)}
+        evidence = list({e.id: e for _, group in groups for e in group}.values())
+        selected = []
         await _acquire(generation_slots)
         try:
-            selected = await select_evidence(params.query, evidence)
+            for part, group in groups:
+                choice = await select_evidence(part, group, max_selections=1)
+                if not choice:
+                    return {**base, **abstained("model_found_no_answer", len(matches), len(evidence), attempted=True)}
+                if len(choice) != 1 or choice[0] not in group:
+                    raise InvalidSelection("Unverifiable subgroup selection.")
+                if choice[0] not in selected:
+                    selected.extend(choice)
         finally:
             generation_slots.release()
-    except GeneratorUnavailable as exc:
-        raise HTTPException(503, "Local answer model unavailable.") from exc
+    except (EmbeddingError, GeneratorUnavailable) as exc:
+        raise HTTPException(503, "Local embedding or answer model unavailable.") from exc
+    except QueryValidationError:
+        return {**base, **abstained("unsupported_question_structure", len(matches), len(evidence))}
     except InvalidSelection:
         return {**base, **abstained("unverifiable_model_output", len(matches), len(evidence), attempted=True)}
-    if not selected:
-        return {**base, **abstained("model_found_no_answer", len(matches), len(evidence), attempted=True)}
-    # Recheck caller-scoped retrieval at a fresh DB snapshot after inference.
-    # A revoked/removed/modified source must not appear in the answer.
+    # Recheck every passage supplied to the model, using caller-scoped retrieval.
     fresh = await search_chunks(authorizer, token, tenant_id, params, vector)
     if not still_authorized(evidence, fresh):
         return {**base, **abstained("evidence_changed", len(matches), len(evidence), attempted=True)}

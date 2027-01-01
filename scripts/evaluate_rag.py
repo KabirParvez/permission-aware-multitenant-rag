@@ -25,7 +25,9 @@ from run_local_llm import local_llm
 from app.answers import ABSTENTION, LLM_ID
 from app.embeddings import MODEL_ID
 from app.main import app
-from evaluation.dataset import dataset, dataset_hash, manifest, TENANTS, VERSION
+from evaluation import dataset as legacy_dataset
+from evaluation import dataset_v2 as fresh_dataset
+from app.reranking import SENTENCE_THRESHOLD
 from evaluation.metrics import aggregate, ranking_metrics, threshold_diagnostic
 
 TOP_K = 5
@@ -43,7 +45,16 @@ def check_scope(document, q, by_doc):
 
 async def main():
     url, anon, service = local_config()
-    docs, questions = dataset()
+    name = os.environ.get("RAG_EVAL_DATASET", "fresh")
+    if name not in {"legacy", "fresh"}:
+        raise ValueError("Unknown benchmark dataset.")
+    corpus = legacy_dataset if name == "legacy" else fresh_dataset
+    docs, questions = corpus.dataset()
+    TENANTS = corpus.TENANTS
+    warm_tenant = TENANTS[0]
+    warm_query = next(q.query for q in questions if q.tenant == warm_tenant and q.gold)
+    sample_doc = {t: next(d.label for d in docs if d.tenant == t and d.access == "tenant") for t in TENANTS}
+
     by_label = {d.label: d for d in docs}
     tenants = {t: str(uuid4()) for t in TENANTS}
     users, tokens, member_ids = [], {}, {}
@@ -122,11 +133,11 @@ async def main():
                             print(f"Uploaded {index}/{len(docs)} documents.", flush=True)
 
                     # Warm both actual models before measurement. No cached responses or prompts.
-                    warm = await api.post(f"/tenants/{tenants['alder']}/answer",
-                        headers=auth(tokens["alder", "admin"]), json={"query":"When does breakfast begin?", "top_k":5})
+                    warm = await api.post(f"/tenants/{tenants[warm_tenant]}/answer",
+                        headers=auth(tokens[warm_tenant, "admin"]), json={"query":warm_query, "top_k":5})
                     require(warm, {200})
 
-                    # Dev runs retrieval only. Test is fixed, seeded order.
+                    # Legacy development runs retrieval only. Each test set is fixed, seeded order.
                     order = sorted(questions, key=lambda q: q.id)
                     random.Random(SEED).shuffle(order)
                     order.sort(key=lambda q: q.split != "dev")
@@ -227,11 +238,11 @@ async def main():
                             if src == target:
                                 continue
                             token = tokens[src, "admin"]
-                            foreign_doc = doc_ids[f"{target}/breakfast"]
+                            foreign_doc = doc_ids[sample_doc[target]]
                             prefix = f"{src}-to-{target}"
                             for endpoint in ("search", "answer"):
                                 res = await api.post(f"/tenants/{tenants[target]}/{endpoint}",
-                                    headers=auth(token), json={"query":"When does breakfast begin?"})
+                                    headers=auth(token), json={"query":warm_query})
                                 probe(f"{prefix}-{endpoint}", res, 403)
                             probe(f"{prefix}-acl", await access(target, foreign_doc, "tenant", [], token), 403)
                             probe(f"{prefix}-documents-read", rest(token, "GET", "documents",
@@ -248,7 +259,7 @@ async def main():
                         member = tokens[t, "member"]
                         for endpoint in ("search", "answer"):
                             probe(f"{t}-anonymous-{endpoint}", await api.post(f"/tenants/{tenants[t]}/{endpoint}",
-                                json={"query":"When does breakfast begin?"}), 401)
+                                json={"query":warm_query}), 401)
                         for d in docs:
                             if d.tenant != t or d.access != "admin":
                                 continue
@@ -272,7 +283,7 @@ async def main():
                             params={"id":f"eq.{tenants[t]}"}, json={"active":False}), {200,204})
                         for endpoint in ("search", "answer"):
                             probe(f"{t}-suspended-{endpoint}", await api.post(f"/tenants/{tenants[t]}/{endpoint}",
-                                headers=auth(tokens[t,"admin"]), json={"query":"When does breakfast begin?"}), 403)
+                                headers=auth(tokens[t,"admin"]), json={"query":warm_query}), 403)
         finally:
             require(fixture.delete("/rest/v1/tenants", headers=service_headers,
                 params={"id":f"in.({','.join(tenants.values())})"}), {200,204})
@@ -280,26 +291,26 @@ async def main():
                 require(fixture.delete(f"/auth/v1/admin/users/{user}", headers=service_headers), {200,204})
 
     dev, test = [r for r in rows if r["split"] == "dev"], [r for r in rows if r["split"] == "test"]
-    summary = {"dataset_version": VERSION, "dataset_sha256": dataset_hash(),
+    summary = {"dataset_version": corpus.VERSION, "dataset_sha256": corpus.dataset_hash(),
         "source_documents": len(docs), "stored_chunks": len(chunk_rows), "tenants": len(tenants),
-        "query_order_seed": SEED, "top_k":TOP_K,"answer_threshold":ANSWER_THRESHOLD,
+        "query_order_seed": SEED, "top_k":TOP_K,"answer_threshold":ANSWER_THRESHOLD,"sentence_threshold":SENTENCE_THRESHOLD,
         "embedding_model":MODEL_ID,"generation_model":LLM_ID,
         "runner":{"platform":platform.platform(),"python":platform.python_version(),
                   "logical_cpus":os.cpu_count(),"commit":os.environ.get("GITHUB_SHA")},
         "development":aggregate(dev),"held_out":aggregate(test),
         "held_out_by_kind":{kind:aggregate([r for r in test if r["kind"]==kind]) for kind in sorted({r["kind"] for r in test})},
-        "development_threshold_diagnostic":threshold_diagnostic(dev),
+        "development_threshold_diagnostic":threshold_diagnostic(dev) if dev else [],
         "security_probes":{"total":len(checks),"passed":sum(c["passed"] for c in checks),
                            "failed":sum(not c["passed"] for c in checks)},
         "limitations":"Synthetic, correlated template/tenant variants; one runner, sequential warm ASGI requests; no production traffic or independent human grading."}
     (out/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
     (out/"cases.json").write_text(json.dumps(rows,indent=2)+"\n")
     (out/"security.json").write_text(json.dumps(checks,indent=2)+"\n")
-    (out/"dataset.json").write_text(json.dumps(manifest(),indent=2)+"\n")
+    (out/"dataset.json").write_text(json.dumps(corpus.manifest(),indent=2)+"\n")
     # Compact stable line for CI logs; full per-case outputs are downloadable artifacts.
-    compact = {k: summary[k] for k in ("dataset_version","dataset_sha256","source_documents","stored_chunks","tenants","held_out","security_probes","development_threshold_diagnostic")}
+    compact = {k: summary[k] for k in ("dataset_version","dataset_sha256","source_documents","stored_chunks","tenants","held_out","security_probes","sentence_threshold","development_threshold_diagnostic")}
     print("RAG_EVAL_SUMMARY " + json.dumps(compact,separators=(",",":")),flush=True)
-    if len(rows) != len(questions) or len(test) != 232 or len(checks) < 100:
+    if len(rows) != len(questions) or len(test) != (232 if name == "legacy" else 264) or len(checks) < 100:
         raise RuntimeError("Benchmark coverage incomplete.")
     security = summary["held_out"]["security"]
     if (summary["security_probes"]["failed"] or any(security.values())

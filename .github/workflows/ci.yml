@@ -1,7 +1,7 @@
 name: RAG verification
 on:
   push:
-    branches: [main]
+    branches: [main, stage-6-1-calibration]
   pull_request:
 permissions:
   contents: read

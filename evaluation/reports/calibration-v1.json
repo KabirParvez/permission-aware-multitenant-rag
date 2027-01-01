@@ -1,0 +1,251 @@
+{
+  "dataset_sha256": "d0c494f62c84dd6620ec3764105cea34e32c5115dd66fc707485d491b6ef6a23",
+  "embedding_model": "Qdrant/bge-small-en-v1.5-onnx-Q@1f3d275a6ce3ce89dcdd43f3332af99a65d34fd6",
+  "dev_count": 80,
+  "positive_count": 32,
+  "negative_count": 48,
+  "selected": {
+    "threshold": 0.8,
+    "positive_correct": 16,
+    "negative_abstained": 48,
+    "false_accepted": 0,
+    "wrong_positive_accepted": 0,
+    "objective": 64,
+    "positive_coverage": 0.5,
+    "negative_abstention": 1
+  },
+  "grid": [
+    {
+      "threshold": 0.46,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.48,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.5,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.52,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.54,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.56,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.58,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.6,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.62,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.64,
+      "positive_correct": 22,
+      "negative_abstained": 0,
+      "false_accepted": 58,
+      "wrong_positive_accepted": 10,
+      "objective": -94,
+      "positive_coverage": 0.6875,
+      "negative_abstention": 0
+    },
+    {
+      "threshold": 0.66,
+      "positive_correct": 21,
+      "negative_abstained": 5,
+      "false_accepted": 50,
+      "wrong_positive_accepted": 7,
+      "objective": -74,
+      "positive_coverage": 0.65625,
+      "negative_abstention": 0.10416666666666667
+    },
+    {
+      "threshold": 0.68,
+      "positive_correct": 19,
+      "negative_abstained": 14,
+      "false_accepted": 39,
+      "wrong_positive_accepted": 5,
+      "objective": -45,
+      "positive_coverage": 0.59375,
+      "negative_abstention": 0.2916666666666667
+    },
+    {
+      "threshold": 0.7,
+      "positive_correct": 16,
+      "negative_abstained": 16,
+      "false_accepted": 36,
+      "wrong_positive_accepted": 4,
+      "objective": -40,
+      "positive_coverage": 0.5,
+      "negative_abstention": 0.3333333333333333
+    },
+    {
+      "threshold": 0.72,
+      "positive_correct": 16,
+      "negative_abstained": 22,
+      "false_accepted": 30,
+      "wrong_positive_accepted": 4,
+      "objective": -22,
+      "positive_coverage": 0.5,
+      "negative_abstention": 0.4583333333333333
+    },
+    {
+      "threshold": 0.74,
+      "positive_correct": 16,
+      "negative_abstained": 36,
+      "false_accepted": 16,
+      "wrong_positive_accepted": 4,
+      "objective": 20,
+      "positive_coverage": 0.5,
+      "negative_abstention": 0.75
+    },
+    {
+      "threshold": 0.76,
+      "positive_correct": 16,
+      "negative_abstained": 36,
+      "false_accepted": 16,
+      "wrong_positive_accepted": 4,
+      "objective": 20,
+      "positive_coverage": 0.5,
+      "negative_abstention": 0.75
+    },
+    {
+      "threshold": 0.78,
+      "positive_correct": 16,
+      "negative_abstained": 39,
+      "false_accepted": 13,
+      "wrong_positive_accepted": 4,
+      "objective": 29,
+      "positive_coverage": 0.5,
+      "negative_abstention": 0.8125
+    },
+    {
+      "threshold": 0.8,
+      "positive_correct": 16,
+      "negative_abstained": 48,
+      "false_accepted": 0,
+      "wrong_positive_accepted": 0,
+      "objective": 64,
+      "positive_coverage": 0.5,
+      "negative_abstention": 1
+    },
+    {
+      "threshold": 0.82,
+      "positive_correct": 12,
+      "negative_abstained": 48,
+      "false_accepted": 0,
+      "wrong_positive_accepted": 0,
+      "objective": 60,
+      "positive_coverage": 0.375,
+      "negative_abstention": 1
+    },
+    {
+      "threshold": 0.84,
+      "positive_correct": 8,
+      "negative_abstained": 48,
+      "false_accepted": 0,
+      "wrong_positive_accepted": 0,
+      "objective": 56,
+      "positive_coverage": 0.25,
+      "negative_abstention": 1
+    },
+    {
+      "threshold": 0.86,
+      "positive_correct": 4,
+      "negative_abstained": 48,
+      "false_accepted": 0,
+      "wrong_positive_accepted": 0,
+      "objective": 52,
+      "positive_coverage": 0.125,
+      "negative_abstention": 1
+    },
+    {
+      "threshold": 0.88,
+      "positive_correct": 0,
+      "negative_abstained": 48,
+      "false_accepted": 0,
+      "wrong_positive_accepted": 0,
+      "objective": 48,
+      "positive_coverage": 0,
+      "negative_abstention": 1
+    },
+    {
+      "threshold": 0.9,
+      "positive_correct": 0,
+      "negative_abstained": 48,
+      "false_accepted": 0,
+      "wrong_positive_accepted": 0,
+      "objective": 48,
+      "positive_coverage": 0,
+      "negative_abstention": 1
+    }
+  ],
+  "chunk_floor": 0.3,
+  "top_k": 5
+}

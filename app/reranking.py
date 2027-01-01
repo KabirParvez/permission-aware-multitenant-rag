@@ -9,8 +9,8 @@ from uuid import UUID
 import math
 import re
 
-from app.answers import Evidence, GeneratorUnavailable, MAX_SPAN_BYTES, _spans
-from app.embeddings import EmbeddingError, get_embedder, unit_vector
+from app.answers import Evidence, GeneratorUnavailable, MAX_SPAN_BYTES, MAX_PROMPT_BYTES, _spans, messages_for, _json_for_prompt
+from app.embeddings import EmbeddingError, get_embedder, unit_vector, prepare_query
 
 MAX_RERANK_SPANS = 64
 # Heuristic hygiene only: this is not a security boundary or complete attack detector.
@@ -72,3 +72,51 @@ def eligible_sentences(ranked: list[RankedEvidence], threshold: float, *, limit:
     if not math.isfinite(threshold) or not -1 <= threshold <= 1 or not 1 <= limit <= 3:
         raise ValueError("Invalid evidence policy.")
     return [r.evidence for r in ranked if r.score >= threshold][:limit]
+
+
+# Selected by the predeclared objective on 80 development cases only:
+# GitHub Actions run 53162221604. Not a confidence probability.
+SENTENCE_THRESHOLD = 0.80
+MAX_QUESTION_PARTS = 3
+PART_BOUNDARY = re.compile(
+    r"(?:,\s*(?:and\s+)?|;\s*|\s+and\s+)(?=(?:what|when|where|which|who|how|why)\b)",
+    re.IGNORECASE,
+)
+
+
+def question_parts(query: str) -> list[str]:
+    # A small bounded heuristic for explicit conjunctions, not an LLM planner.
+    parts = [p.strip() for p in PART_BOUNDARY.split(query)]
+    return parts if len(parts) <= MAX_QUESTION_PARTS and all(parts) else []
+
+
+def prepare_answer_candidates(query: str, vector: list[float], matches: list[dict],
+                              tenant_id: UUID, embedder=None) -> list[tuple[str, list[Evidence]]]:
+    # A query that explicitly tries to override instructions may be refused;
+    # the real authorization boundary remains in PostgreSQL.
+    if INSTRUCTION_LIKE.search(query):
+        return []
+    parts = question_parts(query)
+    spans = candidates(matches, tenant_id)
+    if not parts or not spans:
+        return []
+    embedder = embedder if embedder is not None else get_embedder()
+    vectors = embedder.embed_documents([s.text for s in spans])
+    if len(vectors) != len(spans):
+        raise EmbeddingError("Sentence embedding count mismatch.")
+    vectors = [unit_vector(v) for v in vectors]
+    groups = []
+    for part in parts:
+        q = unit_vector(vector if len(parts) == 1 else prepare_query(part, embedder))
+        ranked = sorted((RankedEvidence(s, cosine(q, v)) for s, v in zip(spans, vectors)),
+                        key=lambda item: -item.score)
+        chosen = eligible_sentences(ranked, SENTENCE_THRESHOLD)
+        # Enforce prompt budget post-ranking, using the actual one-source prompt.
+        bounded = []
+        for e in chosen:
+            if len(_json_for_prompt(messages_for(part, bounded + [e], 1)).encode("utf-8")) <= MAX_PROMPT_BYTES:
+                bounded.append(e)
+        if not bounded:
+            return []
+        groups.append((part, bounded))
+    return groups

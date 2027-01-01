@@ -103,6 +103,11 @@ async def main():
                     b = await upload(tenant_b, admin_b, b_text)
                     await verify_quote(tenant_a, admin_a, a, a_text)
                     await verify_quote(tenant_b, admin_b, b, b_text)
+                    missing = await api.post(f"/tenants/{tenant_a}/answer", headers=headers(admin_a),
+                                             json={"query":"What is the wireless network password?"})
+                    assert missing.status_code == 200
+                    assert missing.json()["status"] == "abstained" and not missing.json()["citations"]
+
                     denied = await answer(tenant_a, member_a)
                     assert denied["status"] == "abstained" and denied["reason"] == "no_eligible_evidence"
                     assert denied["citations"] == [] and denied["generation_model"] is None

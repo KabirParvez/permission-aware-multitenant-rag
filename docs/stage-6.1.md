@@ -21,4 +21,14 @@ Calibrate a sentence similarity floor using 48 original development questions pl
 
 A fresh separate synthetic workspace corpus, 100 documents in four fictional tenants and 264 held-out questions (196 answerable, 68 unanswerable), was frozen **before calibration results**. SHA-256: `8a7e0eb4e9381e2106a2a889b650c684a1d1f664c836d2b0464dbf62479cbf7f`. It is never queried by the calibration runner. Keep it untouched until the new policy has been selected. Any later tuning based on that result requires another fresh test. The earlier hotel test may be re-run only as an explicitly exposed regression comparison.
 
-Calibration is isolated on a development branch; the answer endpoint is unchanged until a policy is selected and tested. The new benchmark will still be fictional and template-correlated.
+## Observed calibration
+[Run 53162221604](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53162221604) completed on the pinned CPU BGE model. The selected floor was **0.80**, with 16/32 correct top sentences and 48/48 missing cases rejected, and zero false accepted top sentences. Lower values were not comparably safe under the predeclared objective; e.g. at 0.78 there were 13 false accepted top sentences. All grid results are preserved in [calibration-v1.json](../evaluation/reports/calibration-v1.json). These are development-set candidate metrics, not end-to-end answer accuracy.
+
+## Candidate policy under test
+- Leave permission-scoped chunk retrieval and the client chunk threshold unchanged. A separate server-owned sentence floor cannot be reduced by callers.
+- Rank up to 64 source spans using BGE; retain up to two candidates over the selected floor for each explicit question part. A bounded conjunction heuristic supports up to three parts.
+- Ask Qwen for at most one directly answering excerpt per question part; refuse the whole response if any part lacks eligible evidence or returns no selection. Recheck all passages against fresh RLS-scoped retrieval before returning exact excerpts.
+- Obvious instruction-override wording can be refused, but semantic relevance and heuristic filtering are not proof of entailment or robust prompt injection defenses.
+- Scores below 0.80 now fail closed before LLM invocation; false abstentions are expected, especially on paraphrases. This policy is more conservative by design. No held-out question informed the threshold.
+
+The benchmark workflow evaluates both the original corpus (exposed regression comparison) and the fresh locked corpus (held-out); their artifacts and results remain separate. Neither is a production accuracy estimate. This is a development branch pending actual end-to-end verification; do not merge or claim an improvement from development calibration alone.
