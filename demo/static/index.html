@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Permission-aware RAG | Local workbench</title>
+  <link rel="stylesheet" href="/demo.css">
+  <script defer src="/demo.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span><div><h1>Permission-aware RAG</h1><p>Local retrieval workbench</p></div></div>
+  <div class="header-status"><span class="status-dot"></span> Local CPU inference</div>
+</header>
+<main class="shell">
+  <aside class="sidebar">
+    <section class="panel session-panel">
+      <h2>Session</h2>
+      <p class="muted">Access temporary fictional users with your launcher code.</p>
+      <form id="unlock-form">
+        <label for="code">Demo unlock code</label>
+        <input id="code" name="code" type="password" required minlength="16" maxlength="128" autocomplete="off" placeholder="Enter your code">
+        <label for="persona">Identity</label>
+        <select id="persona">
+          <option value="harbor-admin">Harbor administrator</option>
+          <option value="harbor-member">Harbor member</option>
+          <option value="summit-admin">Summit administrator</option>
+        </select>
+        <button id="login" class="primary" type="submit">Start session</button>
+      </form>
+      <div id="session-info" class="session-info" hidden>
+        <div><span class="muted small">Authenticated as</span><strong id="active-persona"></strong></div>
+        <button class="secondary compact" id="lock" type="button">Lock</button>
+      </div>
+      <p id="session-status" class="notice" role="status" aria-live="polite"></p>
+    </section>
+    <section class="panel">
+      <h2>Request scope</h2>
+      <label for="target">Target tenant</label>
+      <select id="target" disabled><option value="">Start a session</option></select>
+      <p class="muted">Change the target to test tenant isolation. The API validates your real user token.</p>
+      <div class="divider"></div>
+      <h3>Try a question</h3>
+      <button class="example" data-query="When does breakfast start?" disabled>Breakfast opening time <span>↗</span></button>
+      <button class="example" data-query="What is the private manager locker reference?" disabled>Restricted manager reference <span>↗</span></button>
+      <button class="example" data-query="When does staff orientation begin?" disabled>Granted staff document <span>↗</span></button>
+      <button class="example" data-query="What is the wireless network password?" disabled>Missing information <span>↗</span></button>
+    </section>
+    <section class="panel stack-panel">
+      <h2>Retrieval pipeline</h2>
+      <ol class="pipeline">
+        <li><span></span><div><b>Supabase Auth + RLS</b><small>Membership and document permission</small></div></li>
+        <li><span></span><div><b>BGE + pgvector</b><small>384-dimensional vector search</small></div></li>
+        <li><span></span><div><b>MiniLM cross-encoder</b><small>Sentence relevance ranking</small></div></li>
+        <li><span></span><div><b>Qwen 0.5B</b><small>Exact evidence selection</small></div></li>
+      </ol>
+    </section>
+  </aside>
+  <div class="workspace">
+    <section class="panel query-panel">
+      <div class="section-heading"><div><h2>Ask the knowledge base</h2><p class="muted">Search authorized documents or request an evidence-bound answer.</p></div><span id="request-state" class="chip neutral">Locked</span></div>
+      <form id="query-form">
+        <label for="question">Question</label>
+        <textarea id="question" rows="3" maxlength="2000" required placeholder="When does breakfast start?" disabled></textarea>
+        <div class="actions">
+          <button id="answer" class="primary" type="submit" disabled>Ask question</button>
+          <button id="search" class="secondary" type="button" disabled>Retrieve chunks</button>
+        </div>
+      </form>
+    </section>
+    <section class="panel result-panel" aria-live="polite" aria-busy="false" id="result-panel">
+      <div class="section-heading"><div><h2 id="result-heading">Response</h2><p id="result-meta" class="muted">No request sent</p></div><span id="result-badge" class="chip neutral">Waiting</span></div>
+      <div id="response" class="response empty"><strong>Ready when you are</strong><p>Start a session, select a target tenant, and ask a question.</p></div>
+      <div id="citation-section" hidden>
+        <div class="divider"></div>
+        <h3 id="citation-heading">Source evidence</h3>
+        <div id="citations" class="citation-list"></div>
+      </div>
+    </section>
+    <section class="panel upload-panel">
+      <h2>Ingest a document</h2>
+      <p class="muted">Administrator-only. New uploads remain private until explicitly shared.</p>
+      <form id="upload-form">
+        <label for="file">Choose a file</label>
+        <input id="file" type="file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg" disabled required>
+        <div class="actions">
+          <button id="upload" class="secondary" type="submit" disabled>Upload private draft</button>
+          <button id="share" class="secondary" type="button" disabled>Share with tenant</button>
+        </div>
+      </form>
+      <p class="notice" id="upload-status" role="status" aria-live="polite"></p>
+    </section>
+  </div>
+</main>
+<footer>Fictional local demo data only · No public chatbot · Documents and temporary users removed at shutdown</footer>
+</body>
+</html>

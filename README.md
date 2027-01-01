@@ -4,26 +4,55 @@ An independent, secure retrieval-augmented generation system for company-specifi
 document collections. Multi-format extraction, OCR, local embeddings, permission-aware semantic search,
 document-level access control, and evidence-bound AI answers with citations.
 
-**Status:** Stage 6 implementation: frozen synthetic corpus evaluation, real
-retrieval and answer metrics, latency measurements, and independent security
-probes. Stage 5 verified 90 Python tests, 75 SQL assertions and actual
-local Qwen answers with exact source citations
-([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53156703781)).
-See the separate RAG benchmark workflow for evaluation results. No public
-chatbot or MotleyFlow integration.
+**Status:** Verified standalone AI engineering portfolio project with a local,
+permission-aware demo. No public chatbot or MotleyFlow integration.
+
+## Measured results
+
+| Benchmark | Overall correct | Correct among actual answers |
+| --- | ---: | ---: |
+| Original hotel RAG | 75/232 (32.33%) | 75/232 (32.33%) |
+| Hotel regression after MiniLM | 191/232 (82.33%) | 124/125 (99.20%) |
+| Fresh museum holdout after MiniLM | 235/272 (86.40%) | 167/175 (95.43%) |
+
+Stage 6.2 evaluated 768 synthetic question instances across three separate
+corpora; 420 security probes passed, 506 citations were valid, and no scope
+violations were observed in those tests. The fresh holdout had eight wrong
+unsupported answers and 29 false refusals. Its median warm sequential CPU
+response was 1.35 s. This is not production evaluation or proof of security.
+
+[Verified results and limitations](docs/benchmark-results.md) ·
+[GitHub benchmark](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53165534342)
+
+## Local demo
+
+Follow the [recruiter walkthrough](docs/recruiter-demo.md) to run the temporary
+two-tenant workbench. It uses actual Supabase user tokens, the same FastAPI
+routes and local models; switching identity does not bypass RLS. Try differing
+tenant answers, a cross-tenant 403, private versus shared documents, citation
+inspection, abstention and upload. It is a loopback-only fictional demo, not
+a customer-facing login service.
+
+Once the isolated local stack, dependencies, and pinned BGE, MiniLM and Qwen
+artifacts are prepared:
+```bash
+python scripts/run_demo.py
+# Open http://127.0.0.1:8765/ with the temporary unlock code.
+```
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  U[Authenticated user] --> A[FastAPI - authenticated API]
-  A --> Q[Local query embedding]
+  U[Authenticated user] --> A[FastAPI - membership check]
+  A --> Q[Local BGE query embedding]
   Q --> R[Permission-scoped exact cosine retrieval]
   R --> D[(PostgreSQL with pgvector and RLS)]
   A --> P[Internal document ACL management]
   P --> D
-  R --> L[Local Qwen context selection]
-  L --> V[Verify evidence IDs and recheck RLS]
+  R --> M[MiniLM sentence cross-encoder]
+  M --> L[Local Qwen evidence selection]
+  L --> V[Validate evidence IDs and recheck RLS]
   V --> X[Exact excerpts with citations or abstention]
   I[Authenticated document upload] --> E[Parsing and OCR]
   E --> C[Token-aware chunking and local embeddings]
@@ -32,7 +61,8 @@ flowchart TD
 ```
 
 The database is the authority for tenant and document access. Authorization
-must happen before ranking or sending any content to the LLM.
+must happen before ranking or sending content to any model. See the full
+[architecture and ERD](docs/architecture.md).
 
 ## Local setup
 
@@ -258,7 +288,7 @@ See [Stage 6.2 experiment](docs/stage-6.2.md) and the [verified benchmark result
 - Stage 6: Retrieval and isolation evaluation, including attack/error cases (benchmark completed; answer-quality gap identified).
 - Stage 6.1: BGE sentence reranking and conservative abstention (verified benchmark; separate candidate branch).
 - Stage 6.2: Dedicated MiniLM cross-encoder (actual calibration, verification and three-corpus evaluation passed).
-- Stage 7: Reproducible demo, benchmarks and portfolio documentation.
+- Stage 7: Local real-token workbench, verified-results documentation, architecture and recruiter walkthrough (integration verification pending).
 - Future: Independently reviewed MotleyFlow integration; no coupling or database sharing now.
 
 See [Stage 1 design](docs/stage-1.md) and [Stage 2 design, limitations and verification](docs/stage-2.md).
