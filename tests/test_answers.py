@@ -255,3 +255,11 @@ class AnswerApiTests(unittest.IsolatedAsyncioTestCase):
         result = await self.answer()
         self.assertEqual(result.json()["reason"], "unverifiable_model_output")
         self.assertEqual(result.json()["citations"], [])
+
+
+    async def test_cross_encoder_failure_is_explicit_and_no_llm(self):
+        from app.cross_encoder import CrossEncoderError
+        self.reranker.side_effect = CrossEncoderError("missing model")
+        response = await self.answer()
+        self.assertEqual(response.status_code, 503)
+        self.generator.assert_not_called()

@@ -12,6 +12,7 @@ import httpx
 from verify_stage2_live import local_config, require
 from run_local_llm import local_llm
 from app.answers import LLM_ID, build_evidence, select_evidence
+from app.cross_encoder import CROSS_ID, CROSS_THRESHOLD
 from app.main import app
 
 
@@ -85,6 +86,7 @@ async def main():
                         result = await answer(tenant, token)
                         assert result["status"] == "answered", result["reason"]
                         assert result["generation_model"] == LLM_ID
+                        assert result["reranker_model"] == CROSS_ID and result["reranker_logit_threshold"] == CROSS_THRESHOLD
                         assert result["answer"] == expected + " [1]", result["answer"]
                         assert len(result["citations"]) == 1
                         c = result["citations"][0]

@@ -26,8 +26,9 @@ from app.answers import ABSTENTION, LLM_ID
 from app.embeddings import MODEL_ID
 from app.main import app
 from evaluation import dataset as legacy_dataset
-from evaluation import dataset_v2 as fresh_dataset
-from app.reranking import SENTENCE_THRESHOLD
+from evaluation import dataset_v2 as workspace_dataset
+from evaluation import dataset_v3 as museum_dataset
+from app.cross_encoder import CROSS_ID, CROSS_THRESHOLD
 from evaluation.metrics import aggregate, ranking_metrics, threshold_diagnostic
 
 TOP_K = 5
@@ -45,10 +46,11 @@ def check_scope(document, q, by_doc):
 
 async def main():
     url, anon, service = local_config()
-    name = os.environ.get("RAG_EVAL_DATASET", "fresh")
-    if name not in {"legacy", "fresh"}:
+    name = os.environ.get("RAG_EVAL_DATASET", "museum")
+    corpora = {"legacy": legacy_dataset, "fresh": workspace_dataset, "museum": museum_dataset}
+    if name not in corpora:
         raise ValueError("Unknown benchmark dataset.")
-    corpus = legacy_dataset if name == "legacy" else fresh_dataset
+    corpus = corpora[name]
     docs, questions = corpus.dataset()
     TENANTS = corpus.TENANTS
     warm_tenant = TENANTS[0]
@@ -293,7 +295,7 @@ async def main():
     dev, test = [r for r in rows if r["split"] == "dev"], [r for r in rows if r["split"] == "test"]
     summary = {"dataset_version": corpus.VERSION, "dataset_sha256": corpus.dataset_hash(),
         "source_documents": len(docs), "stored_chunks": len(chunk_rows), "tenants": len(tenants),
-        "query_order_seed": SEED, "top_k":TOP_K,"answer_threshold":ANSWER_THRESHOLD,"sentence_threshold":SENTENCE_THRESHOLD,
+        "query_order_seed": SEED, "top_k":TOP_K,"answer_threshold":ANSWER_THRESHOLD,"reranker_model":CROSS_ID,"reranker_logit_threshold":CROSS_THRESHOLD,
         "embedding_model":MODEL_ID,"generation_model":LLM_ID,
         "runner":{"platform":platform.platform(),"python":platform.python_version(),
                   "logical_cpus":os.cpu_count(),"commit":os.environ.get("GITHUB_SHA")},
@@ -308,9 +310,11 @@ async def main():
     (out/"security.json").write_text(json.dumps(checks,indent=2)+"\n")
     (out/"dataset.json").write_text(json.dumps(corpus.manifest(),indent=2)+"\n")
     # Compact stable line for CI logs; full per-case outputs are downloadable artifacts.
-    compact = {k: summary[k] for k in ("dataset_version","dataset_sha256","source_documents","stored_chunks","tenants","held_out","security_probes","sentence_threshold","development_threshold_diagnostic")}
+    compact = {k: summary[k] for k in ("dataset_version","dataset_sha256","source_documents","stored_chunks","tenants","held_out","security_probes","reranker_model","reranker_logit_threshold","development_threshold_diagnostic")}
+    compact["held_out_by_kind"] = {k: {"queries": v["queries"], "answers": v["answers"]}
+                                    for k, v in summary["held_out_by_kind"].items()}
     print("RAG_EVAL_SUMMARY " + json.dumps(compact,separators=(",",":")),flush=True)
-    if len(rows) != len(questions) or len(test) != (232 if name == "legacy" else 264) or len(checks) < 100:
+    if len(rows) != len(questions) or len(test) != {"legacy":232, "fresh":264, "museum":272}[name] or len(checks) < 100:
         raise RuntimeError("Benchmark coverage incomplete.")
     security = summary["held_out"]["security"]
     if (summary["security_probes"]["failed"] or any(security.values())

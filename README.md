@@ -157,6 +157,8 @@ runtime archive is additional. No customer documents are sent anywhere.
 
 ```bash
 python scripts/prepare_local_llm.py
+# Stage 6.2: required local CPU cross-encoder (x64 AVX2).
+python scripts/prepare_cross_encoder.py
 export RAG_LLM_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 # Start in the same environment; use a second terminal for API commands with
 # the same RAG_LLM_API_KEY (keep it private, never paste keys into source).
@@ -203,7 +205,8 @@ JSON summary, per-case outcomes, security checks and the exact dataset.
 
 ```bash
 RAG_EVAL_DATASET=legacy python scripts/evaluate_rag.py  # original exposed regression corpus
-RAG_EVAL_DATASET=fresh python scripts/evaluate_rag.py   # fresh held-out workspace corpus
+RAG_EVAL_DATASET=fresh python scripts/evaluate_rag.py   # exposed workspace regression
+RAG_EVAL_DATASET=museum python scripts/evaluate_rag.py  # newly frozen museum holdout
 ```
 
 See [Stage 6 evaluation protocol](docs/stage-6.md) for metric definitions and limitations.
@@ -225,6 +228,26 @@ The fresh test set contains 264 questions across 100 separately authored
 fictional workspace documents. Its hash was frozen before calibration results.
 See [Stage 6.1 design and calibration](docs/stage-6.1.md) and the [full development grid](evaluation/reports/calibration-v1.json).
 
+### Dedicated cross-encoder reranker (Stage 6.2 candidate)
+
+The Stage 6.1 BGE sentence reranker improved refusal behavior, but coverage was
+low. Stage 6.2 retains BGE for database retrieval and uses the pinned quantized
+MiniLM MS MARCO cross-encoder to jointly score the question and each eligible
+source span. It requires an AVX2-compatible x64 CPU and approximately 23.2 MB
+of additional model weights, plus the tokenizer. Download explicitly with
+`python scripts/prepare_cross_encoder.py`; no document content is sent to a
+model provider. The server-owned relevance floor is a raw logit of 1.0, not a
+probability. Missing or invalid reranker weights fail closed with 503.
+
+On the same 152 development questions, correct top-span positive acceptance
+rose from 27/80 to 45/80; both policies rejected 64/72 unsupported questions.
+The selection method still makes mistakes. A fresh 272-question fictional
+museum test (including longer policies and partially answerable questions)
+was locked before calibration. The full benchmark compares both earlier
+exposed sets and the new holdout. This is not yet a proven end-to-end improvement.
+
+See [Stage 6.2 experiment](docs/stage-6.2.md).
+
 ## Roadmap
 
 - Stage 1: Database schema, access policy, health endpoint and verification (passed).
@@ -233,7 +256,8 @@ See [Stage 6.1 design and calibration](docs/stage-6.1.md) and the [full developm
 - Stage 4: Authenticated semantic retrieval, permission filtering and ranking (passed).
 - Stage 5: Local evidence-bound LLM answers, citations and abstention (passed).
 - Stage 6: Retrieval and isolation evaluation, including attack/error cases (benchmark completed; answer-quality gap identified).
-- Stage 6.1: Sentence reranking and conservative abstention (development branch; awaiting end-to-end evaluation).
+- Stage 6.1: BGE sentence reranking and conservative abstention (verified benchmark; separate candidate branch).
+- Stage 6.2: Dedicated MiniLM cross-encoder (calibration completed; end-to-end evaluation pending).
 - Stage 7: Reproducible demo, benchmarks and portfolio documentation.
 - Future: Independently reviewed MotleyFlow integration; no coupling or database sharing now.
 

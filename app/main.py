@@ -16,12 +16,13 @@ from app.extraction import ExtractionError, MAX_UPLOAD_BYTES, validate_filename
 from app.ingestion import extract_isolated
 from app.persistence import persist_document
 from app.retrieval import AccessRequest, SearchRequest, search_chunks, set_document_access
-from app.reranking import prepare_answer_candidates
+from app.cross_encoder import (CROSS_ID, CROSS_THRESHOLD, CrossEncoderError,
+                               prepare_cross_candidates as prepare_answer_candidates)
 
 app = FastAPI(
     title="Permission-Aware Multi-Tenant RAG",
     description="Authenticated document ingestion, permission-aware search, and evidence-bound local LLM answers.",
-    version="0.6.1",
+    version="0.6.2",
 )
 
 # Bound CPU/memory consumption per server process. These are not global quotas.
@@ -204,7 +205,8 @@ async def answer(tenant_id: UUID, request: Request, response: Response) -> dict:
     vector = await _embed_query(params.query)
     matches = await search_chunks(authorizer, token, tenant_id, params, vector)
     response.headers["Cache-Control"] = "no-store"
-    base = {"tenant_id": str(tenant_id), "embedding_model": MODEL_ID}
+    base = {"tenant_id": str(tenant_id), "embedding_model": MODEL_ID,
+            "reranker_model": CROSS_ID, "reranker_logit_threshold": CROSS_THRESHOLD}
     evidence = []
     try:
         if not matches:
@@ -230,8 +232,8 @@ async def answer(tenant_id: UUID, request: Request, response: Response) -> dict:
                     selected.extend(choice)
         finally:
             generation_slots.release()
-    except (EmbeddingError, GeneratorUnavailable) as exc:
-        raise HTTPException(503, "Local embedding or answer model unavailable.") from exc
+    except (EmbeddingError, CrossEncoderError, GeneratorUnavailable) as exc:
+        raise HTTPException(503, "Local embedding, reranker or answer model unavailable.") from exc
     except QueryValidationError:
         return {**base, **abstained("unsupported_question_structure", len(matches), len(evidence))}
     except InvalidSelection:

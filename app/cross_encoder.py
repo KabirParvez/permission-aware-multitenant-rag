@@ -8,8 +8,8 @@ import math
 import os
 from pathlib import Path
 
-from app.answers import Evidence
-from app.reranking import RankedEvidence, MAX_RERANK_SPANS
+from app.answers import Evidence, MAX_PROMPT_BYTES, messages_for, _json_for_prompt
+from app.reranking import (RankedEvidence, MAX_RERANK_SPANS, INSTRUCTION_LIKE, candidates, question_parts)
 
 CROSS_REPO = "cross-encoder/ms-marco-MiniLM-L6-v2"
 CROSS_REVISION = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
@@ -132,3 +132,33 @@ def rank_cross(query: str, spans: list[Evidence], encoder=None) -> list[RankedEv
             raise CrossEncoderError("Invalid relevance score.")
         values.append(RankedEvidence(span, float(score)))
     return sorted(values, key=lambda r: -r.score)
+
+
+# Raw logit, chosen by the predeclared objective on 152 dev cases only.
+# Reproducible calibration: GitHub Actions run 53165090581.
+CROSS_THRESHOLD = 1.0
+
+
+def prepare_cross_candidates(query: str, vector: list[float], matches: list[dict],
+                             tenant_id, encoder=None) -> list[tuple[str, list[Evidence]]]:
+    """Cross-rank only caller-scoped source spans. The vector was used upstream for retrieval."""
+    if INSTRUCTION_LIKE.search(query):
+        return []
+    parts = question_parts(query)
+    spans = candidates(matches, tenant_id)
+    if not parts or not spans:
+        return []
+    encoder = get_cross_encoder() if encoder is None else encoder
+    groups = []
+    for part in parts:
+        ranked = rank_cross(part, spans, encoder)
+        # The server-owned raw-logit cutoffs cannot be lowered via API input.
+        chosen = [r.evidence for r in ranked if r.score >= CROSS_THRESHOLD][:2]
+        bounded = []
+        for e in chosen:
+            if len(_json_for_prompt(messages_for(part, bounded + [e], 1)).encode("utf-8")) <= MAX_PROMPT_BYTES:
+                bounded.append(e)
+        if not bounded:
+            return []
+        groups.append((part, bounded))
+    return groups

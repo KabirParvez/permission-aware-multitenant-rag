@@ -1,7 +1,7 @@
 name: RAG benchmark
 on:
   push:
-    branches: [main, stage-6-1-calibration]
+    branches: [main, stage-6-1-calibration, stage-6-2-cross-encoder]
     paths:
       - "app/**"
       - "evaluation/**"
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dataset: [legacy, fresh]
+        dataset: [legacy, fresh, museum]
     env:
       RAG_EVAL_DATASET: ${{ matrix.dataset }}
     timeout-minutes: 25
@@ -36,6 +36,7 @@ jobs:
       - name: Provision checksum-pinned CPU models and runtime
         run: |
           python scripts/prepare_embedding_model.py
+          python scripts/prepare_cross_encoder.py
           python scripts/prepare_local_llm.py
       - name: Evaluate the frozen corpus on real models
         run: python scripts/evaluate_rag.py

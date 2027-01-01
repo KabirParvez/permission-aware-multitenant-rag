@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from uuid import UUID
 from unittest.mock import patch
 
-from app.cross_encoder import CrossEncoderError, LocalCrossEncoder, rank_cross
+from app.cross_encoder import CrossEncoderError, LocalCrossEncoder, rank_cross, prepare_cross_candidates, CROSS_THRESHOLD
 from app.reranking import candidates
 from evaluation.calibrate_cross import dev_corpus, CROSS_GRID
 from evaluation.dataset_v3 import dataset, dataset_hash
@@ -33,6 +33,21 @@ class CrossTests(unittest.TestCase):
         self.assertEqual(model.texts, ["Unrelated sentence.", "Correct sentence."])
         model.scores = lambda *_: [None, 8.2]
         self.assertEqual(len(rank_cross("Question", spans(), model)), 1)
+
+    def test_server_owned_logit_gate(self):
+        matches = [{"tenant_id": str(TENANT), "content": "Unrelated sentence. Correct sentence."}]
+        encoder = SimpleNamespace(scores=lambda *_: [CROSS_THRESHOLD - .1, CROSS_THRESHOLD + .1])
+        groups = prepare_cross_candidates("Which sentence?", [], matches, TENANT, encoder)
+        self.assertEqual([e.text for e in groups[0][1]], ["Correct sentence."])
+        encoder.scores = lambda *_: [CROSS_THRESHOLD - .1, CROSS_THRESHOLD - .2]
+        self.assertEqual(prepare_cross_candidates("Which sentence?", [], matches, TENANT, encoder), [])
+
+    def test_multi_part_abstains_if_one_part_has_no_support(self):
+        matches = [{"tenant_id": str(TENANT), "content": "Unrelated sentence. Correct sentence."}]
+        def scores(query, texts):
+            return [CROSS_THRESHOLD + 1, CROSS_THRESHOLD - 1] if query.startswith("What") else [-5.0, -8.0]
+        encoder = SimpleNamespace(scores=scores)
+        self.assertEqual(prepare_cross_candidates("What is first and where is second?", [], matches, TENANT, encoder), [])
 
     def test_invalid_scores_fail_closed(self):
         for scores in ([], [math.nan, 1.0], [0.0, math.inf], ["9", 1.0]):

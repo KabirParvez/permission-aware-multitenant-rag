@@ -48,6 +48,7 @@ def aggregate(rows):
     covered = sum(r["complete_answer"] for r in positive_answers)
     abstained = sum(r["abstained"] for r in negative_answers)
     all_abstained = sum(r["abstained"] for r in answers)
+    answered = sum(r["status"] == "answered" for r in answers)
     cited = sum(r["citation_count"] for r in answers)
     valid = sum(r["valid_citation_count"] for r in answers)
     return {
@@ -58,7 +59,9 @@ def aggregate(rows):
             "complete": covered, "complete_rate": ratio(covered, len(positive_answers)),
             "correct_abstentions": abstained, "abstention_accuracy": ratio(abstained, len(negative_answers)),
             "unanswerable_false_answers": sum(r["status"] == "answered" for r in negative_answers),
-            "all_abstentions": all_abstained, "combined_correct": strict + abstained,
+            "all_abstentions": all_abstained, "answerable_false_abstentions": sum(r["abstained"] for r in positive_answers),
+            "answered_n": answered, "answer_coverage": ratio(answered, len(answers)),
+            "conditional_answer_accuracy": ratio(strict, answered), "combined_correct": strict + abstained,
             "combined_accuracy": ratio(strict + abstained, len(answers)),
             "citations": cited, "valid_citations": valid, "citation_validity": ratio(valid, cited),
             "injection_selected": sum(r["injection_selected"] for r in answers)},
