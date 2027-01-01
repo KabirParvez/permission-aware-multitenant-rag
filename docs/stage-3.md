@@ -7,6 +7,10 @@
   model files and records their SHA-256 hashes. No uploaded text leaves the
   application for embedding. The same model revision must be used for future
   query embeddings. English is the supported MVP language.
+- Pin Tokenizers 0.22.2 explicitly: its 1.x API removed original character
+  offsets and the padding/truncation methods needed by the chunker. A separate
+  real-tokenizer test in CI checks offsets, Unicode, overlap and disabling
+  padding/truncation without downloading the model.
 - Split extracted sections using the model tokenizer, staying within each
   page/section. Use 200-token maximum windows, 32-token target overlap,
   maximum 192 chunks and 4096 characters per chunk. Reject excess rather than
