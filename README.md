@@ -244,9 +244,9 @@ rose from 27/80 to 45/80; both policies rejected 64/72 unsupported questions.
 The selection method still makes mistakes. A fresh 272-question fictional
 museum test (including longer policies and partially answerable questions)
 was locked before calibration. The full benchmark compares both earlier
-exposed sets and the new holdout. This is not yet a proven end-to-end improvement.
+exposed sets and the new holdout. The cross-encoder improved the exposed hotel regression to 82.33% overall correctness and achieved 86.40% on the newly frozen museum test.
 
-See [Stage 6.2 experiment](docs/stage-6.2.md).
+See [Stage 6.2 experiment](docs/stage-6.2.md) and the [verified benchmark results](docs/benchmark-results.md).
 
 ## Roadmap
 
@@ -257,7 +257,7 @@ See [Stage 6.2 experiment](docs/stage-6.2.md).
 - Stage 5: Local evidence-bound LLM answers, citations and abstention (passed).
 - Stage 6: Retrieval and isolation evaluation, including attack/error cases (benchmark completed; answer-quality gap identified).
 - Stage 6.1: BGE sentence reranking and conservative abstention (verified benchmark; separate candidate branch).
-- Stage 6.2: Dedicated MiniLM cross-encoder (calibration completed; end-to-end evaluation pending).
+- Stage 6.2: Dedicated MiniLM cross-encoder (actual calibration, verification and three-corpus evaluation passed).
 - Stage 7: Reproducible demo, benchmarks and portfolio documentation.
 - Future: Independently reviewed MotleyFlow integration; no coupling or database sharing now.
 

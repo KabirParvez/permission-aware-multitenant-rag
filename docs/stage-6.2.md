@@ -32,3 +32,7 @@ The fixed objective selected raw logit **1.0**. This is not 100% confidence: log
 
 ## End-to-end candidate
 Replace BGE sentence scoring with MiniLM scoring, keep BGE chunk retrieval and exact authorization unchanged. Keep the existing two-candidate maximum, single citation per question part, bounded split/abstention policy and fresh authorization recheck. Application reports the pinned reranker identity and server-owned raw-logit threshold. Reranker failure returns 503; no silent downgrade. Stage 6.1 retains its own branch. New benchmark runs the exposed hotel and workspace regressions and the untouched museum test separately. Report conditional accuracy *and* answer coverage, false refusals, unsupported answers, and full overall correctness. The calibrated gate is only a candidate metric; end-to-end results are required before deciding whether to merge.
+
+## Verified results
+
+All three Stage 6.2 benchmark jobs and both integration verification jobs completed successfully. See [the verified results and limitations](benchmark-results.md).
