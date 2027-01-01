@@ -1,22 +1,24 @@
 # Permission-Aware Multi-Tenant RAG
 
 An independent, secure retrieval-augmented generation system for company-specific
-document collections. Planned multi-format ingestion, OCR, semantic search,
+document collections. Multi-format extraction preview, OCR, and planned semantic search,
 document-level access control, and grounded AI answers with citations.
 
-**Status:** Stage 1 foundation. Document processing, vector search, authenticated
-API retrieval and answer generation are not implemented. The SQL security tests
-must run successfully on a disposable Supabase database before Stage 1 is accepted.
+**Status:** Stage 2 extraction preview. Stage 1 passed 3 API tests and 27 actual
+database/pgTAP assertions ([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53139481771)).
+Authenticated document extraction preview supports PDF, DOCX, TXT, MD and
+scanned documents/images. Durable ingestion, embeddings, vector search and
+answer generation are not implemented yet. No public chatbot access.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  U[Authenticated user] --> A[FastAPI - planned auth integration]
+  U[Authenticated user] --> A[FastAPI - authenticated preview]
   A --> R[Permission-scoped retrieval - planned]
   R --> D[(PostgreSQL with pgvector and RLS)]
   R --> L[LLM with authorized evidence - planned]
-  I[Document upload - planned] --> E[Parsing and OCR - planned]
+  I[Authenticated extraction preview] --> E[Parsing and OCR]
   E --> C[Chunking and embedding - planned]
   C --> D
 ```
@@ -24,10 +26,10 @@ flowchart TD
 The database is the authority for tenant and document access. Authorization
 must happen before ranking or sending any content to the LLM.
 
-## Stage 1 setup
+## Local setup
 
 Python 3.12 and Git. Docker and Supabase CLI 3.8.0 for the SQL tests. No
-paid services, API keys, hosted database or GPU are needed for this stage.
+paid services, hosted database or GPU are needed. An isolated local Supabase project and Tesseract English OCR are needed for authenticated preview/OCR.
 
 ```bash
 python -m venv .venv
@@ -38,7 +40,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Open http://127.0.0.1:8000/health (liveness only) or
-http://127.0.0.1:8000/docs. No document API is enabled yet.
+http://127.0.0.1:8000/docs. The extraction preview route is admin-only and requires locally configured Supabase Auth. No durable upload API exists yet.
 
 ### Database tests
 
@@ -57,17 +59,41 @@ use only synthetic test data. Never link this project to a hosted database,
 reuse an existing company's database, or expose the development stack publicly.
 The SQL test uses fictional fixtures inside a rolled-back transaction; it
 simulates trusted authenticated SQL role/subject context rather than actual
-token sign-in. Later authenticated API tests must cover real user tokens.
+token sign-in. Stage 2 adds a real-token test, using a local-only synthetic fixture.
+
+### Extraction preview
+
+Install Tesseract with English language data from the official OS package
+manager. Set SUPABASE_URL to the isolated local project's API origin and
+SUPABASE_ANON_KEY to its public/anon key using the local shell environment.
+Do not use a service-role key. An authenticated tenant admin may submit raw
+file bytes as a preview:
+
+```bash
+curl --fail-with-body -X POST "http://127.0.0.1:8000/tenants/$TENANT_ID/documents/extract" \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H "X-Filename: brochure.pdf" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @brochure.pdf
+```
+
+Output includes sections, source page and method, and persisted=false.
+Do not use actual customer files in development. To verify real local user
+tokens, after starting the disposable Supabase stack:
+
+```bash
+python scripts/verify_stage2_live.py
+```
 
 ## Roadmap
 
-- Stage 1: Database schema, access policy, health endpoint and verification.
-- Stage 2: PDF, DOCX, TXT, Markdown and scanned PDF/image ingestion (local OCR).
-- Stage 3: Chunking and a local 384-dimensional embedding model.
+- Stage 1: Database schema, access policy, health endpoint and verification (passed).
+- Stage 2: Authorized extraction preview for PDF, DOCX, TXT, Markdown and scanned PDF/image ingestion (local OCR).
+- Stage 3: Chunking, local 384-dimensional embedding model and durable ingestion.
 - Stage 4: Authenticated semantic retrieval, permission filtering and ranking.
 - Stage 5: LLM answers, citations and abstention.
 - Stage 6: Retrieval and isolation evaluation, including attack/error cases.
 - Stage 7: Reproducible demo, benchmarks and portfolio documentation.
 - Future: Independently reviewed MotleyFlow integration; no coupling or database sharing now.
 
-See [Stage 1 design and verification](docs/stage-1.md).
+See [Stage 1 design](docs/stage-1.md) and [Stage 2 design, limitations and verification](docs/stage-2.md).

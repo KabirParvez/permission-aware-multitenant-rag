@@ -55,9 +55,8 @@ but visitors must not. No public chatbot route exists now.
 | Python API health, no document routes, OpenAPI | 3 tests passed in cloud |
 | Python compilation | passed |
 | SQL pgTAP test plan | 27 authored assertions, count checked |
-| PostgreSQL migration + pgvector + RLS assertions | NOT RUN: Docker, PostgreSQL and Supabase CLI unavailable in cloud workspace |
+| PostgreSQL migration + pgvector + RLS assertions | 27/27 passed in hosted CI run 53139481771 |
 | Actual token/sign-in and retrieval | not implemented / not tested |
-| GitHub CI | workflow authored, remote run pending |
+| GitHub CI | API and database jobs passed: https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53139481771 |
 
-Stage 1 acceptance requires a real migration and all database assertions
-passing. Static inspection is not a substitute. Stage 2 is not started.
+Stage 1 acceptance completed with the verified hosted migration and SQL suite. Actual token-backed API testing is implemented separately in Stage 2.
