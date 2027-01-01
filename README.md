@@ -4,13 +4,13 @@ An independent, secure retrieval-augmented generation system for company-specifi
 document collections. Multi-format extraction, OCR, local embeddings, permission-aware semantic search,
 document-level access control, and evidence-bound AI answers with citations.
 
-**Status:** Stage 5 implementation: authenticated, evidence-bound local LLM
-answers with exact source citations and abstention. Stage 4 verified 70 Python
-tests, 75 SQL assertions and actual BGE retrieval with real user tokens
-([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53151467051)).
-Stage 5 adds a pinned local Qwen CPU worker, real-answer verification and
-fail-closed citation checks. See current Actions results. No public chatbot or
-MotleyFlow integration.
+**Status:** Stage 6 implementation: frozen synthetic corpus evaluation, real
+retrieval and answer metrics, latency measurements, and independent security
+probes. Stage 5 verified 90 Python tests, 75 SQL assertions and actual
+local Qwen answers with exact source citations
+([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53156703781)).
+See the separate RAG benchmark workflow for evaluation results. No public
+chatbot or MotleyFlow integration.
 
 ## Architecture
 
@@ -191,14 +191,30 @@ python scripts/verify_stage5_live.py
 
 See [Stage 5 design](docs/stage-5.md).
 
+### Evaluation (Stage 6)
+
+The versioned synthetic benchmark contains 100 documents across four fictional
+tenants and 280 labeled queries (48 dev retrieval-only, 232 held-out full RAG),
+plus 140 independently counted security probes. It uses actual BGE, Qwen,
+Supabase, user tokens and our API, not mocked answers. Quality metrics and
+failures are reported without filtering; data are synthetic correlated variants,
+not a production benchmark. A separate GitHub Actions workflow preserves
+JSON summary, per-case outcomes, security checks and the exact dataset.
+
+```bash
+python scripts/evaluate_rag.py  # isolated Supabase and both prepared local models
+```
+
+See [Stage 6 evaluation protocol](docs/stage-6.md) for metric definitions and limitations.
+
 ## Roadmap
 
 - Stage 1: Database schema, access policy, health endpoint and verification (passed).
 - Stage 2: Authorized extraction preview for PDF, DOCX, TXT, Markdown and scanned PDF/image ingestion (passed).
 - Stage 3: Chunking, local 384-dimensional embedding model and durable ingestion (passed).
 - Stage 4: Authenticated semantic retrieval, permission filtering and ranking (passed).
-- Stage 5: Local evidence-bound LLM answers, citations and abstention (implemented; CI verification).
-- Stage 6: Retrieval and isolation evaluation, including attack/error cases.
+- Stage 5: Local evidence-bound LLM answers, citations and abstention (passed).
+- Stage 6: Retrieval and isolation evaluation, including attack/error cases (implemented; benchmark verification).
 - Stage 7: Reproducible demo, benchmarks and portfolio documentation.
 - Future: Independently reviewed MotleyFlow integration; no coupling or database sharing now.
 

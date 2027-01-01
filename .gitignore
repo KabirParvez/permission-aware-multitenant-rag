@@ -9,3 +9,6 @@ supabase/.temp/
 supabase/.branches/
 uploads/
 models/
+
+# Local benchmark results (CI artifact)
+evaluation-results/
