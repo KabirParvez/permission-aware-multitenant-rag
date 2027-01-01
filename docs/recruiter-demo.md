@@ -109,3 +109,26 @@ a production load test or an independent penetration test. GitHub CI additionall
 
 See [architecture](architecture.md) and [verified benchmark results](benchmark-results.md)
 for the full methodology and caveats.
+
+## Verified Stage 7 result
+
+[GitHub Actions run 53168506263](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53168506263)
+passed 128 Python tests, 75 SQL assertions, all live model/API checks, and a real
+headless Chromium session. The browser ran the actual local models and
+authenticated API, confirmed differing tenant answers with citations, denied
+a cross-tenant request with HTTP 403, verified responsive width and locked the
+session. The separate live API demo verification checked private/granted
+documents, anonymous access, unsupported answers, uploading and explicit
+internal sharing.
+
+The three screenshots below are the original synthetic-data captures from
+that successful run (artifact ID 18413461762), preserved in the repository.
+
+- [Authorized answer](demo/authorized-answer.png)
+- [Cross-tenant denial](demo/cross-tenant-denied.png)
+- [Responsive mobile layout](demo/mobile-denied.png)
+
+The browser was installed in CI because the local execution environment did
+not have a usable browser binary. No public service was deployed; the demo
+is launched locally. The screenshots are examples of real fixture results,
+not evidence that all future queries will be correct.

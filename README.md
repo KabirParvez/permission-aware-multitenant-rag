@@ -33,6 +33,14 @@ tenant answers, a cross-tenant 403, private versus shared documents, citation
 inspection, abstention and upload. It is a loopback-only fictional demo, not
 a customer-facing login service.
 
+![Authorized answer with a real source citation in the local workbench](docs/demo/authorized-answer.png)
+
+[Cross-tenant access denied](docs/demo/cross-tenant-denied.png) ·
+[Mobile layout](docs/demo/mobile-denied.png) ·
+[Live Chromium verification](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53168506263).
+These are screenshots from an actual CI browser session against the real local
+pipeline and fictional records, not mockups.
+
 Once the isolated local stack, dependencies, and pinned BGE, MiniLM and Qwen
 artifacts are prepared:
 ```bash
@@ -288,7 +296,7 @@ See [Stage 6.2 experiment](docs/stage-6.2.md) and the [verified benchmark result
 - Stage 6: Retrieval and isolation evaluation, including attack/error cases (benchmark completed; answer-quality gap identified).
 - Stage 6.1: BGE sentence reranking and conservative abstention (verified benchmark; separate candidate branch).
 - Stage 6.2: Dedicated MiniLM cross-encoder (actual calibration, verification and three-corpus evaluation passed).
-- Stage 7: Local real-token workbench, verified-results documentation, architecture and recruiter walkthrough (integration verification pending).
+- Stage 7: Local real-token workbench, verified-results documentation, architecture, recruiter walkthrough and actual Chromium demo (verified).
 - Future: Independently reviewed MotleyFlow integration; no coupling or database sharing now.
 
 See [Stage 1 design](docs/stage-1.md) and [Stage 2 design, limitations and verification](docs/stage-2.md).
