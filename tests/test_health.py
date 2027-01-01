@@ -12,10 +12,10 @@ class FoundationApiTests(unittest.IsolatedAsyncioTestCase):
         )
         self.addAsyncCleanup(self.client.aclose)
 
-    async def test_liveness_is_explicitly_retrieval_stage(self):
+    async def test_liveness_is_explicitly_answers_stage(self):
         response = await self.client.get("/health")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"status": "ok", "stage": "retrieval"})
+        self.assertEqual(response.json(), {"status": "ok", "stage": "answers"})
 
     async def test_no_unauthenticated_document_api_exists_yet(self):
         for path in ("/documents", "/retrieve", "/query", "/admin"):

@@ -8,6 +8,8 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.auth import bearer_token, get_authorizer
+from app.answers import (AnswerRequest, GeneratorUnavailable, InvalidSelection, abstained,
+                         build_evidence, render_answer, select_evidence, still_authorized)
 from app.chunking import ChunkingError
 from app.embeddings import EmbeddingError, MODEL_ID, QueryValidationError, prepare_chunks, prepare_query
 from app.extraction import ExtractionError, MAX_UPLOAD_BYTES, validate_filename
@@ -17,19 +19,20 @@ from app.retrieval import AccessRequest, SearchRequest, search_chunks, set_docum
 
 app = FastAPI(
     title="Permission-Aware Multi-Tenant RAG",
-    description="Authenticated document ingestion and permission-aware semantic search. Answer generation is not enabled yet.",
-    version="0.4.0",
+    description="Authenticated document ingestion, permission-aware search, and evidence-bound local LLM answers.",
+    version="0.5.0",
 )
 
 # Bound CPU/memory consumption per server process. These are not global quotas.
 extraction_slots = asyncio.Semaphore(2)
 embedding_slots = asyncio.Semaphore(1)
+generation_slots = asyncio.Semaphore(1)
 
 
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
     """Process liveness only. This does not assert database or model readiness."""
-    return {"status": "ok", "stage": "retrieval"}
+    return {"status": "ok", "stage": "answers"}
 
 
 async def _acquire(slot: asyncio.Semaphore):
@@ -151,6 +154,19 @@ def _json_schema(model: type[BaseModel]) -> dict:
     }}}
 
 
+async def _embed_query(query: str):
+    await _acquire(embedding_slots)
+    try:
+        vector = await run_in_threadpool(prepare_query, query)
+    except QueryValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except EmbeddingError as exc:
+        raise HTTPException(503, "Local embedding model unavailable or inference failed.") from exc
+    finally:
+        embedding_slots.release()
+    return vector
+
+
 @app.post("/tenants/{tenant_id}/search", tags=["retrieval"], openapi_extra=_json_schema(SearchRequest))
 async def search(tenant_id: UUID, request: Request, response: Response) -> dict:
     """Return only authorized internal chunks. No LLM calls or public retrieval."""
@@ -158,15 +174,7 @@ async def search(tenant_id: UUID, request: Request, response: Response) -> dict:
     authorizer = get_authorizer()
     await authorizer.require_member(token, tenant_id)
     params = await _read_json(request, SearchRequest)
-    await _acquire(embedding_slots)
-    try:
-        vector = await run_in_threadpool(prepare_query, params.query)
-    except QueryValidationError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    except EmbeddingError as exc:
-        raise HTTPException(503, "Local embedding model unavailable or inference failed.") from exc
-    finally:
-        embedding_slots.release()
+    vector = await _embed_query(params.query)
     matches = await search_chunks(authorizer, token, tenant_id, params, vector)
     response.headers["Cache-Control"] = "no-store"
     return {"tenant_id": str(tenant_id), "embedding_model": MODEL_ID,
@@ -184,3 +192,36 @@ async def document_access(tenant_id: UUID, document_id: UUID, request: Request, 
     result = await set_document_access(authorizer, token, tenant_id, document_id, params)
     response.headers["Cache-Control"] = "no-store"
     return {"tenant_id": str(tenant_id), **result}
+
+@app.post("/tenants/{tenant_id}/answer", tags=["answers"], openapi_extra=_json_schema(AnswerRequest))
+async def answer(tenant_id: UUID, request: Request, response: Response) -> dict:
+    """Answer only from authorized evidence; cite exact source spans or abstain."""
+    token = bearer_token(request)
+    authorizer = get_authorizer()
+    await authorizer.require_member(token, tenant_id)
+    params = await _read_json(request, AnswerRequest)
+    vector = await _embed_query(params.query)
+    matches = await search_chunks(authorizer, token, tenant_id, params, vector)
+    response.headers["Cache-Control"] = "no-store"
+    base = {"tenant_id": str(tenant_id), "embedding_model": MODEL_ID}
+    try:
+        evidence = build_evidence(params.query, matches, tenant_id)
+        if not evidence:
+            return {**base, **abstained("no_eligible_evidence", len(matches), 0)}
+        await _acquire(generation_slots)
+        try:
+            selected = await select_evidence(params.query, evidence)
+        finally:
+            generation_slots.release()
+    except GeneratorUnavailable as exc:
+        raise HTTPException(503, "Local answer model unavailable.") from exc
+    except InvalidSelection:
+        return {**base, **abstained("unverifiable_model_output", len(matches), len(evidence), attempted=True)}
+    if not selected:
+        return {**base, **abstained("model_found_no_answer", len(matches), len(evidence), attempted=True)}
+    # Recheck caller-scoped retrieval at a fresh DB snapshot after inference.
+    # A revoked/removed/modified source must not appear in the answer.
+    fresh = await search_chunks(authorizer, token, tenant_id, params, vector)
+    if not still_authorized(evidence, fresh):
+        return {**base, **abstained("evidence_changed", len(matches), len(evidence), attempted=True)}
+    return {**base, **render_answer(selected, len(matches), len(evidence))}

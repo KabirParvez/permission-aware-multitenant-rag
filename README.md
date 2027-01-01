@@ -2,15 +2,15 @@
 
 An independent, secure retrieval-augmented generation system for company-specific
 document collections. Multi-format extraction, OCR, local embeddings, permission-aware semantic search,
-document-level access control, and planned grounded AI answers with citations.
+document-level access control, and evidence-bound AI answers with citations.
 
-**Status:** Stage 4 implementation: authenticated permission-aware semantic
-search and internal document ACL management. Stage 3 verified 52 Python tests,
-48 database assertions, real-token and actual BGE model integration
-([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53149294245)).
-Stage 4 adds exact cosine ranking, grant/revoke and real-model retrieval checks;
-see Actions for verification status. Answer generation and public chatbot
-access are not implemented yet.
+**Status:** Stage 5 implementation: authenticated, evidence-bound local LLM
+answers with exact source citations and abstention. Stage 4 verified 70 Python
+tests, 75 SQL assertions and actual BGE retrieval with real user tokens
+([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53151467051)).
+Stage 5 adds a pinned local Qwen CPU worker, real-answer verification and
+fail-closed citation checks. See current Actions results. No public chatbot or
+MotleyFlow integration.
 
 ## Architecture
 
@@ -22,7 +22,9 @@ flowchart TD
   R --> D[(PostgreSQL with pgvector and RLS)]
   A --> P[Internal document ACL management]
   P --> D
-  R --> L[LLM with authorized evidence - planned]
+  R --> L[Local Qwen context selection]
+  L --> V[Verify evidence IDs and recheck RLS]
+  V --> X[Exact excerpts with citations or abstention]
   I[Authenticated document upload] --> E[Parsing and OCR]
   E --> C[Token-aware chunking and local embeddings]
   C --> T[Atomic admin-only write]
@@ -147,13 +149,55 @@ python scripts/verify_stage4_live.py  # isolated local Supabase + provisioned mo
 
 See [Stage 4 design](docs/stage-4.md).
 
+### Evidence-bound LLM answers (Stage 5)
+
+On Linux x64 (including WSL on Windows), provision verified public weights
+and the pinned llama.cpp CPU runtime. The model file is about 491 MB and the
+runtime archive is additional. No customer documents are sent anywhere.
+
+```bash
+python scripts/prepare_local_llm.py
+export RAG_LLM_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+# Start in the same environment; use a second terminal for API commands with
+# the same RAG_LLM_API_KEY (keep it private, never paste keys into source).
+python scripts/run_local_llm.py
+```
+
+The model worker binds only to 127.0.0.1:56423 and requires its own local
+random key. Start the API with the same key and the Stage 3 model and local
+Supabase configuration. The answer endpoint is available to authorized active
+tenant members:
+
+```bash
+curl --fail-with-body -X POST "http://127.0.0.1:8000/tenants/$TENANT_ID/answer" \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"When does breakfast start?","top_k":3,"min_similarity":0.3}'
+```
+
+The answer response is either `answered` with exact excerpts and citations
+(document, chunk, filename, page, offsets and quote), or `abstained` with no
+citations. Provider failure is an explicit 503, not a fabricated response.
+The small instruction model generates structured evidence IDs; the server
+renders their original wording. This is extractive RAG, not unrestricted
+paraphrasing. Document accuracy and relevance aren't guaranteed by citations.
+
+To verify the full local pipeline with fictional real-token fixtures, stop any
+manually started model worker, start the isolated Supabase stack and run:
+
+```bash
+python scripts/verify_stage5_live.py
+```
+
+See [Stage 5 design](docs/stage-5.md).
+
 ## Roadmap
 
 - Stage 1: Database schema, access policy, health endpoint and verification (passed).
 - Stage 2: Authorized extraction preview for PDF, DOCX, TXT, Markdown and scanned PDF/image ingestion (passed).
 - Stage 3: Chunking, local 384-dimensional embedding model and durable ingestion (passed).
-- Stage 4: Authenticated semantic retrieval, permission filtering and ranking (implemented; CI verification).
-- Stage 5: LLM answers, citations and abstention.
+- Stage 4: Authenticated semantic retrieval, permission filtering and ranking (passed).
+- Stage 5: Local evidence-bound LLM answers, citations and abstention (implemented; CI verification).
 - Stage 6: Retrieval and isolation evaluation, including attack/error cases.
 - Stage 7: Reproducible demo, benchmarks and portfolio documentation.
 - Future: Independently reviewed MotleyFlow integration; no coupling or database sharing now.

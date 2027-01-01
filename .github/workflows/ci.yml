@@ -47,6 +47,10 @@ jobs:
         run: python scripts/verify_stage3_live.py
       - name: Real-model permission-aware retrieval and ACL changes
         run: python scripts/verify_stage4_live.py
+      - name: Provision pinned Qwen and llama.cpp CPU runtime
+        run: python scripts/prepare_local_llm.py
+      - name: Real local LLM answers and exact citations
+        run: python scripts/verify_stage5_live.py
       - name: Stop isolated stack
         if: always()
         run: supabase stop
