@@ -37,7 +37,7 @@ def dev_questions():
     ]
 
 
-def calibration_grid(rows):
+def calibration_grid(rows, thresholds=THRESHOLDS):
     """Fixed objective: reward correct top span, penalize any false accepted span twice.
 
     When tied choose the higher threshold. This is conservative, not a calibrated
@@ -48,7 +48,7 @@ def calibration_grid(rows):
     neg = len(rows) - pos
     if not pos or not neg:
         raise ValueError("Calibration requires both positive and negative cases.")
-    for threshold in THRESHOLDS:
+    for threshold in thresholds:
         correct = false = abstain = wrong_positive = 0
         for row in rows:
             top = row["top"]
