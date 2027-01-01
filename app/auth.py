@@ -17,6 +17,13 @@ class SupabaseAuthorizer:
     transport: httpx.AsyncBaseTransport | None = None
 
     async def require_admin(self, token: str, tenant_id: UUID) -> None:
+        await self._require_membership(token, tenant_id, admin_only=True)
+
+    async def require_member(self, token: str, tenant_id: UUID) -> None:
+        await self._require_membership(token, tenant_id, admin_only=False)
+
+    async def _require_membership(self, token: str, tenant_id: UUID, admin_only: bool) -> None:
+        denied = "Tenant administrator permission required." if admin_only else "Active tenant membership required."
         headers = {"apikey": self.anon_key, "Authorization": f"Bearer {token}"}
         try:
             async with httpx.AsyncClient(timeout=5, follow_redirects=False, transport=self.transport) as client:
@@ -41,7 +48,7 @@ class SupabaseAuthorizer:
                 if response.status_code == 401:
                     raise HTTPException(401, "Invalid or expired authentication.")
                 if response.status_code == 403:
-                    raise HTTPException(403, "Tenant administrator permission required.")
+                    raise HTTPException(403, denied)
                 if response.status_code != 200:
                     raise HTTPException(503, "Membership service unavailable.")
                 try:
@@ -49,12 +56,12 @@ class SupabaseAuthorizer:
                     permitted = isinstance(rows, list) and len(rows) == 1 and (
                         UUID(rows[0]["tenant_id"]) == tenant_id
                         and UUID(rows[0]["user_id"]) == user_id
-                        and rows[0]["role"] == "admin"
+                        and rows[0]["role"] in ({"admin"} if admin_only else {"admin", "member"})
                     )
                 except (ValueError, TypeError, KeyError):
                     permitted = False
                 if not permitted:
-                    raise HTTPException(403, "Tenant administrator permission required.")
+                    raise HTTPException(403, denied)
         except httpx.HTTPError as exc:
             raise HTTPException(503, "Authentication service unavailable.") from exc
 

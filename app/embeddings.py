@@ -95,7 +95,7 @@ class LocalEmbedder:
         return vectors
 
     def embed_query(self, text: str) -> list[float]:
-        # Reserved for Stage 4: query-specific encoding in the same model space.
+        # Query-specific encoding in the same pinned model space.
         try:
             return unit_vector(next(iter(self.model.query_embed(text))))
         except Exception as exc:
@@ -115,3 +115,15 @@ def prepare_chunks(sections: list[dict], embedder=None) -> list[dict]:
     if len(vectors) != len(chunks):
         raise EmbeddingError("Embedding count does not match chunk count.")
     return [{**chunk.as_record(), "embedding": unit_vector(vector)} for chunk, vector in zip(chunks, vectors)]
+
+
+class QueryValidationError(ValueError):
+    pass
+
+
+def prepare_query(text: str, embedder=None) -> list[float]:
+    if embedder is None:
+        embedder = get_embedder()
+    if not 1 <= embedder.tokenizer.count(text) <= 256:
+        raise QueryValidationError("Query must contain 1 to 256 model tokens.")
+    return unit_vector(embedder.embed_query(text))

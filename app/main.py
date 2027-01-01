@@ -2,20 +2,23 @@ import asyncio
 import hashlib
 from uuid import UUID
 
+from pydantic import BaseModel, ValidationError
+
 from fastapi import FastAPI, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.auth import bearer_token, get_authorizer
 from app.chunking import ChunkingError
-from app.embeddings import EmbeddingError, MODEL_ID, prepare_chunks
+from app.embeddings import EmbeddingError, MODEL_ID, QueryValidationError, prepare_chunks, prepare_query
 from app.extraction import ExtractionError, MAX_UPLOAD_BYTES, validate_filename
 from app.ingestion import extract_isolated
 from app.persistence import persist_document
+from app.retrieval import AccessRequest, SearchRequest, search_chunks, set_document_access
 
 app = FastAPI(
     title="Permission-Aware Multi-Tenant RAG",
-    description="Authenticated extraction preview and persistent document ingestion. Retrieval and generation are not enabled yet.",
-    version="0.3.0",
+    description="Authenticated document ingestion and permission-aware semantic search. Answer generation is not enabled yet.",
+    version="0.4.0",
 )
 
 # Bound CPU/memory consumption per server process. These are not global quotas.
@@ -26,7 +29,7 @@ embedding_slots = asyncio.Semaphore(1)
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
     """Process liveness only. This does not assert database or model readiness."""
-    return {"status": "ok", "stage": "embeddings"}
+    return {"status": "ok", "stage": "retrieval"}
 
 
 async def _acquire(slot: asyncio.Semaphore):
@@ -116,3 +119,68 @@ async def ingest_document(tenant_id: UUID, request: Request, response: Response)
     response.status_code = 201 if persisted["created"] else 200
     return {"tenant_id": str(tenant_id), **persisted, "embedding_model": MODEL_ID,
             "persisted": True, "publication_status": "draft"}
+
+MAX_JSON_BYTES = 16 * 1024
+
+
+async def _read_json(request: Request, model: type[BaseModel]):
+    # Authenticate before this function; don't buffer unbounded request bodies.
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Send application/json.")
+    if request.headers.get("content-encoding", "identity").lower() != "identity":
+        raise HTTPException(415, "Compressed HTTP request bodies are unsupported.")
+    body = bytearray()
+    try:
+        async with asyncio.timeout(5):
+            async for block in request.stream():
+                if len(body) + len(block) > MAX_JSON_BYTES:
+                    raise HTTPException(413, "JSON body exceeds 16 KiB.")
+                body.extend(block)
+    except TimeoutError as exc:
+        raise HTTPException(408, "Request exceeded its time limit.") from exc
+    try:
+        return model.model_validate_json(bytes(body))
+    except ValidationError as exc:
+        # Do not echo query text, submitted user IDs, or invalid JSON.
+        raise HTTPException(422, "Invalid request parameters.") from exc
+
+
+def _json_schema(model: type[BaseModel]) -> dict:
+    return {"requestBody": {"required": True, "content": {
+        "application/json": {"schema": model.model_json_schema()}
+    }}}
+
+
+@app.post("/tenants/{tenant_id}/search", tags=["retrieval"], openapi_extra=_json_schema(SearchRequest))
+async def search(tenant_id: UUID, request: Request, response: Response) -> dict:
+    """Return only authorized internal chunks. No LLM calls or public retrieval."""
+    token = bearer_token(request)
+    authorizer = get_authorizer()
+    await authorizer.require_member(token, tenant_id)
+    params = await _read_json(request, SearchRequest)
+    await _acquire(embedding_slots)
+    try:
+        vector = await run_in_threadpool(prepare_query, params.query)
+    except QueryValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except EmbeddingError as exc:
+        raise HTTPException(503, "Local embedding model unavailable or inference failed.") from exc
+    finally:
+        embedding_slots.release()
+    matches = await search_chunks(authorizer, token, tenant_id, params, vector)
+    response.headers["Cache-Control"] = "no-store"
+    return {"tenant_id": str(tenant_id), "embedding_model": MODEL_ID,
+            "top_k": params.top_k, "min_similarity": params.min_similarity, "matches": matches}
+
+
+@app.put("/tenants/{tenant_id}/documents/{document_id}/access", tags=["permissions"],
+         openapi_extra=_json_schema(AccessRequest))
+async def document_access(tenant_id: UUID, document_id: UUID, request: Request, response: Response) -> dict:
+    """Replace internal access settings; grants never cross tenant boundaries."""
+    token = bearer_token(request)
+    authorizer = get_authorizer()
+    await authorizer.require_admin(token, tenant_id)
+    params = await _read_json(request, AccessRequest)
+    result = await set_document_access(authorizer, token, tenant_id, document_id, params)
+    response.headers["Cache-Control"] = "no-store"
+    return {"tenant_id": str(tenant_id), **result}

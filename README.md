@@ -1,23 +1,27 @@
 # Permission-Aware Multi-Tenant RAG
 
 An independent, secure retrieval-augmented generation system for company-specific
-document collections. Multi-format extraction, OCR, local embeddings, and planned semantic search,
-document-level access control, and grounded AI answers with citations.
+document collections. Multi-format extraction, OCR, local embeddings, permission-aware semantic search,
+document-level access control, and planned grounded AI answers with citations.
 
-**Status:** Stage 3 implementation: token-aware chunking, local BGE embeddings, and
-atomic, authenticated draft-document ingestion. Stage 2 passed 35 Python tests,
-27 database assertions and real-token integration checks ([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53142582846)).
-Stage 3 adds real-model and database integration checks to CI; see Actions for
-verification status. Semantic retrieval, answer generation and public chatbot
+**Status:** Stage 4 implementation: authenticated permission-aware semantic
+search and internal document ACL management. Stage 3 verified 52 Python tests,
+48 database assertions, real-token and actual BGE model integration
+([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53149294245)).
+Stage 4 adds exact cosine ranking, grant/revoke and real-model retrieval checks;
+see Actions for verification status. Answer generation and public chatbot
 access are not implemented yet.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  U[Authenticated user] --> A[FastAPI - authenticated ingestion]
-  A --> R[Permission-scoped retrieval - planned]
+  U[Authenticated user] --> A[FastAPI - authenticated API]
+  A --> Q[Local query embedding]
+  Q --> R[Permission-scoped exact cosine retrieval]
   R --> D[(PostgreSQL with pgvector and RLS)]
+  A --> P[Internal document ACL management]
+  P --> D
   R --> L[LLM with authorized evidence - planned]
   I[Authenticated document upload] --> E[Parsing and OCR]
   E --> C[Token-aware chunking and local embeddings]
@@ -102,15 +106,53 @@ Use the same headers/body as the preview example but POST to
 201 for a new document or 200 for a same-tenant duplicate. It writes one
 restricted draft document and all its vectors transactionally. Source bytes
 are not retained; only metadata, extracted chunks and embeddings are stored.
-Normal members cannot read restricted drafts. Publication and retrieval are
-deliberately deferred. See [Stage 3 design](docs/stage-3.md).
+Normal members cannot read restricted drafts unless explicitly granted access.
+No public publication or anonymous retrieval is available. See [Stage 3 design](docs/stage-3.md).
+
+### Semantic search (Stage 4)
+
+An authenticated active member (including admins) can retrieve evidence by
+meaning within a single selected tenant:
+
+```bash
+curl --fail-with-body -X POST "http://127.0.0.1:8000/tenants/$TENANT_ID/search" \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"When is breakfast served?", "top_k":5, "min_similarity":0.3}'
+```
+
+Returns matching chunk text, document ID, filename, page (if known), source method
+and cosine similarity. Empty matches are valid, not errors. No generated answer.
+Only eligible ready documents with the same pinned embedding revision enter exact
+ranking. 0.3 is an uncalibrated initial threshold, not a confidence probability.
+
+Tenant admins can atomically replace **internal** access settings. For example,
+share a draft with all active members (the document remains a draft):
+
+```bash
+curl --fail-with-body -X PUT "http://127.0.0.1:8000/tenants/$TENANT_ID/documents/$DOCUMENT_ID/access" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"access_level":"tenant", "allowed_user_ids":[]}'
+```
+
+Use `restricted` and same-tenant user UUIDs to create explicit grants, or
+`restricted` with an empty array to revoke all non-admin access. These are
+complete replacement settings, not additive changes. No access to external
+tenants or anonymous visitors is granted.
+
+```bash
+python scripts/verify_stage4_live.py  # isolated local Supabase + provisioned model
+```
+
+See [Stage 4 design](docs/stage-4.md).
 
 ## Roadmap
 
 - Stage 1: Database schema, access policy, health endpoint and verification (passed).
 - Stage 2: Authorized extraction preview for PDF, DOCX, TXT, Markdown and scanned PDF/image ingestion (passed).
-- Stage 3: Chunking, local 384-dimensional embedding model and durable ingestion (implemented; CI verification).
-- Stage 4: Authenticated semantic retrieval, permission filtering and ranking.
+- Stage 3: Chunking, local 384-dimensional embedding model and durable ingestion (passed).
+- Stage 4: Authenticated semantic retrieval, permission filtering and ranking (implemented; CI verification).
 - Stage 5: LLM answers, citations and abstention.
 - Stage 6: Retrieval and isolation evaluation, including attack/error cases.
 - Stage 7: Reproducible demo, benchmarks and portfolio documentation.
