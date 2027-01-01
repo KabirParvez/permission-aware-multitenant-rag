@@ -1,0 +1,26 @@
+name: RAG development calibration
+on:
+  push:
+    branches: [stage-6-1-calibration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  calibration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python scripts/prepare_embedding_model.py
+      - name: Calibrate on development questions only
+        run: python -m evaluation.calibration
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rag-development-calibration
+          path: calibration-results/
+          if-no-files-found: warn
