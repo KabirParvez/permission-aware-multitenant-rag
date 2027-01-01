@@ -39,6 +39,10 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - name: Real user tokens and upload scopes
         run: python scripts/verify_stage2_live.py
+      - name: Provision pinned public CPU embedding model
+        run: python scripts/prepare_embedding_model.py
+      - name: Real-model authenticated persistent ingestion
+        run: python scripts/verify_stage3_live.py
       - name: Stop isolated stack
         if: always()
         run: supabase stop

@@ -1,26 +1,28 @@
 # Permission-Aware Multi-Tenant RAG
 
 An independent, secure retrieval-augmented generation system for company-specific
-document collections. Multi-format extraction preview, OCR, and planned semantic search,
+document collections. Multi-format extraction, OCR, local embeddings, and planned semantic search,
 document-level access control, and grounded AI answers with citations.
 
-**Status:** Stage 2 extraction preview. Stage 1 passed 3 API tests and 27 actual
-database/pgTAP assertions ([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53139481771)).
-Authenticated document extraction preview supports PDF, DOCX, TXT, MD and
-scanned documents/images. Durable ingestion, embeddings, vector search and
-answer generation are not implemented yet. No public chatbot access.
+**Status:** Stage 3 implementation: token-aware chunking, local BGE embeddings, and
+atomic, authenticated draft-document ingestion. Stage 2 passed 35 Python tests,
+27 database assertions and real-token integration checks ([CI](https://github.com/KabirParvez/permission-aware-multitenant-rag/actions/runs/53142582846)).
+Stage 3 adds real-model and database integration checks to CI; see Actions for
+verification status. Semantic retrieval, answer generation and public chatbot
+access are not implemented yet.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  U[Authenticated user] --> A[FastAPI - authenticated preview]
+  U[Authenticated user] --> A[FastAPI - authenticated ingestion]
   A --> R[Permission-scoped retrieval - planned]
   R --> D[(PostgreSQL with pgvector and RLS)]
   R --> L[LLM with authorized evidence - planned]
-  I[Authenticated extraction preview] --> E[Parsing and OCR]
-  E --> C[Chunking and embedding - planned]
-  C --> D
+  I[Authenticated document upload] --> E[Parsing and OCR]
+  E --> C[Token-aware chunking and local embeddings]
+  C --> T[Atomic admin-only write]
+  T --> D
 ```
 
 The database is the authority for tenant and document access. Authorization
@@ -40,7 +42,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Open http://127.0.0.1:8000/health (liveness only) or
-http://127.0.0.1:8000/docs. The extraction preview route is admin-only and requires locally configured Supabase Auth. No durable upload API exists yet.
+http://127.0.0.1:8000/docs. The extraction preview route is admin-only and requires locally configured Supabase Auth. Persistent ingestion also requires the pinned local model.
 
 ### Database tests
 
@@ -85,11 +87,29 @@ tokens, after starting the disposable Supabase stack:
 python scripts/verify_stage2_live.py
 ```
 
+### Persistent ingestion (Stage 3)
+
+Provision the public, pinned BGE model once, before running the API. The
+document text is encoded locally on CPU; no paid embedding API is called.
+
+```bash
+python scripts/prepare_embedding_model.py
+python scripts/verify_stage3_live.py  # requires the isolated local Supabase stack
+```
+
+Use the same headers/body as the preview example but POST to
+`/tenants/$TENANT_ID/documents` (without `/extract`). The route returns
+201 for a new document or 200 for a same-tenant duplicate. It writes one
+restricted draft document and all its vectors transactionally. Source bytes
+are not retained; only metadata, extracted chunks and embeddings are stored.
+Normal members cannot read restricted drafts. Publication and retrieval are
+deliberately deferred. See [Stage 3 design](docs/stage-3.md).
+
 ## Roadmap
 
 - Stage 1: Database schema, access policy, health endpoint and verification (passed).
-- Stage 2: Authorized extraction preview for PDF, DOCX, TXT, Markdown and scanned PDF/image ingestion (local OCR).
-- Stage 3: Chunking, local 384-dimensional embedding model and durable ingestion.
+- Stage 2: Authorized extraction preview for PDF, DOCX, TXT, Markdown and scanned PDF/image ingestion (passed).
+- Stage 3: Chunking, local 384-dimensional embedding model and durable ingestion (implemented; CI verification).
 - Stage 4: Authenticated semantic retrieval, permission filtering and ranking.
 - Stage 5: LLM answers, citations and abstention.
 - Stage 6: Retrieval and isolation evaluation, including attack/error cases.
