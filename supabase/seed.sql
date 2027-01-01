@@ -1,0 +1,1 @@
+-- No permanent users, documents or credentials. Database tests use transactional fixtures.
